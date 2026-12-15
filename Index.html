@@ -1,0 +1,493 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Desolation | ASCII Art</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px 10px;
+    background: #e9e9e9;
+    color: #222;
+    font-family: "Courier New", monospace;
+}
+
+header {
+    text-align: center;
+    padding: 15px 0 25px;
+}
+
+h1 {
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: 7px;
+    margin: 0;
+}
+
+header p {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: #777;
+    margin-top: 10px;
+}
+
+main {
+    max-width: 1100px;
+    margin: auto;
+    background: #f4f4f4;
+    padding: 15px;
+    border: 1px solid #ccc;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 15px;
+    align-items: center;
+    padding: 10px 0 18px;
+    border-bottom: 1px solid #ccc;
+}
+
+.control {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 10px;
+    color: #555;
+}
+
+input[type="range"] {
+    width: 110px;
+    cursor: pointer;
+}
+
+input[type="file"] {
+    max-width: 190px;
+    font-size: 10px;
+}
+
+button {
+    border: 1px solid #222;
+    background: #222;
+    color: white;
+    padding: 10px 14px;
+    font-family: monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #555;
+}
+
+#status {
+    font-size: 11px;
+    color: #777;
+    padding: 12px 0;
+}
+
+.art-container {
+    width: 100%;
+    overflow: auto;
+    background: #f4f4f4;
+    padding: 5px;
+    text-align: center;
+}
+
+#ascii {
+    display: inline-block;
+    text-align: left;
+    white-space: pre;
+    font-family: "Courier New", monospace;
+    font-size: 5.5px;
+    line-height: 5.5px;
+    font-weight: bold;
+    letter-spacing: 0;
+    margin: 0;
+}
+
+footer {
+    text-align: center;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: #888;
+    padding: 20px 0 5px;
+}
+
+canvas {
+    display: none;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>DESOLATION</h1>
+    <p>THE BEAUTY OF NOTHINGNESS</p>
+</header>
+
+<main>
+
+    <div class="controls">
+
+        <div class="control">
+            <label>UPLOAD ORIGINAL PHOTO</label>
+            <input type="file" id="imageInput" accept="image/*">
+        </div>
+
+        <div class="control">
+            <label>DETAIL WIDTH: <span id="widthValue">220</span></label>
+            <input type="range" id="width"
+                   min="80" max="360" value="220">
+        </div>
+
+        <div class="control">
+            <label>CONTRAST: <span id="contrastValue">150</span></label>
+            <input type="range" id="contrast"
+                   min="50" max="250" value="150">
+        </div>
+
+        <div class="control">
+            <label>BRIGHTNESS: <span id="brightnessValue">0</span></label>
+            <input type="range" id="brightness"
+                   min="-80" max="80" value="0">
+        </div>
+
+        <button id="generate">GENERATE ART</button>
+        <button id="download">DOWNLOAD TXT</button>
+
+    </div>
+
+    <div id="status">
+        Upload your original photograph to begin.
+    </div>
+
+    <div class="art-container">
+        <pre id="ascii"></pre>
+    </div>
+
+    <footer>
+        BLACK & WHITE · ASCII PHOTOGRAPHY
+    </footer>
+
+</main>
+
+<canvas id="canvas"></canvas>
+
+<script>
+
+// ========================================
+// 1. ELEMENTS
+// ========================================
+
+const imageInput = document.getElementById("imageInput");
+
+const widthInput = document.getElementById("width");
+const contrastInput = document.getElementById("contrast");
+const brightnessInput = document.getElementById("brightness");
+
+const asciiOutput = document.getElementById("ascii");
+const status = document.getElementById("status");
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d", {
+    willReadFrequently: true
+});
+
+// ========================================
+// 2. IMAGE STORAGE
+// ========================================
+
+let originalImage = null;
+let asciiText = "";
+
+// ========================================
+// 3. CHARACTER DENSITY
+// ========================================
+
+// Light characters first.
+// Dark characters last.
+
+const characters =
+"!i|:;~^-=+_rctvxyzJCLQ0OZmwqpdbhk#%@";
+
+// ========================================
+// 4. LOAD IMAGE
+// ========================================
+
+function loadImage(file) {
+
+    if (!file || !file.type.startsWith("image/")) {
+        status.textContent = "Please select a valid image.";
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = function(event) {
+
+        const img = new Image();
+
+        img.onload = function() {
+
+            originalImage = img;
+
+            status.textContent =
+                "Image loaded. Generating ASCII art...";
+
+            generateASCII();
+        };
+
+        img.onerror = function() {
+            status.textContent = "Could not load image.";
+        };
+
+        img.src = event.target.result;
+    };
+
+    reader.readAsDataURL(file);
+}
+
+imageInput.addEventListener("change", function() {
+    loadImage(this.files[0]);
+});
+
+// ========================================
+// 5. PIXEL TO ASCII CONVERSION
+// ========================================
+
+function generateASCII() {
+
+    if (!originalImage) {
+        status.textContent =
+            "Upload the original photograph first.";
+        return;
+    }
+
+    const columns = Number(widthInput.value);
+
+    const contrast = Number(contrastInput.value);
+
+    const brightness = Number(brightnessInput.value);
+
+    // Character cells are taller than they are wide.
+    // This correction preserves the original proportions.
+
+    const characterRatio = 0.55;
+
+    const rows = Math.max(
+        1,
+        Math.round(
+            columns *
+            (originalImage.height / originalImage.width) *
+            characterRatio
+        )
+    );
+
+    canvas.width = columns;
+    canvas.height = rows;
+
+    // Scale original image without cropping.
+
+    ctx.drawImage(
+        originalImage,
+        0,
+        0,
+        columns,
+        rows
+    );
+
+    const imageData = ctx.getImageData(
+        0,
+        0,
+        columns,
+        rows
+    );
+
+    const pixels = imageData.data;
+
+    let result = "";
+    let plainText = "";
+
+    // ====================================
+    // 6. PROCESS EVERY PIXEL
+    // ====================================
+
+    for (let y = 0; y < rows; y++) {
+
+        let line = "";
+        let plainLine = "";
+
+        for (let x = 0; x < columns; x++) {
+
+            const index = (y * columns + x) * 4;
+
+            const red = pixels[index];
+            const green = pixels[index + 1];
+            const blue = pixels[index + 2];
+
+            // Convert RGB into grayscale.
+
+            let gray =
+                0.299 * red +
+                0.587 * green +
+                0.114 * blue;
+
+            // Apply contrast.
+
+            gray =
+                (gray - 128) * (contrast / 100) + 128;
+
+            // Apply brightness.
+
+            gray += brightness;
+
+            gray = Math.max(0, Math.min(255, gray));
+
+            // Determine character density.
+            // Bright pixels get light characters.
+            // Dark pixels get dense characters.
+
+            const charIndex = Math.round(
+                ((255 - gray) / 255) *
+                (characters.length - 1)
+            );
+
+            const character = characters[charIndex];
+
+            // Slightly muted grayscale ink,
+            // similar to the supplied reference.
+
+            const shade = Math.round(
+                30 + (gray / 255) * 155
+            );
+
+            line +=
+                `<span style="color:rgb(${shade},${shade},${shade})">` +
+                character +
+                `</span>`;
+
+            plainLine += character;
+        }
+
+        result += line + "\n";
+        plainText += plainLine + "\n";
+    }
+
+    // ====================================
+    // 7. DISPLAY ART
+    // ====================================
+
+    asciiOutput.innerHTML = result;
+
+    asciiText = plainText;
+
+    status.textContent =
+        `Generated successfully: ${columns} columns × ${rows} rows.`;
+}
+
+// ========================================
+// 8. DOWNLOAD ASCII TEXT FILE
+// ========================================
+
+function downloadASCII() {
+
+    if (!asciiText) {
+        status.textContent =
+            "Generate your artwork before downloading.";
+        return;
+    }
+
+    const blob = new Blob(
+        [asciiText],
+        { type: "text/plain;charset=utf-8" }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "desolation-ascii.txt";
+
+    document.body.appendChild(link);
+
+    link.click();
+
+    link.remove();
+
+    URL.revokeObjectURL(url);
+}
+
+// ========================================
+// 9. CONTROLS
+// ========================================
+
+document.getElementById("generate")
+    .addEventListener("click", generateASCII);
+
+document.getElementById("download")
+    .addEventListener("click", downloadASCII);
+
+widthInput.addEventListener("input", function() {
+
+    document.getElementById("widthValue").textContent =
+        this.value;
+
+    if (originalImage) generateASCII();
+});
+
+contrastInput.addEventListener("input", function() {
+
+    document.getElementById("contrastValue").textContent =
+        this.value;
+
+    if (originalImage) generateASCII();
+});
+
+brightnessInput.addEventListener("input", function() {
+
+    document.getElementById("brightnessValue").textContent =
+        this.value;
+
+    if (originalImage) generateASCII();
+});
+
+// ========================================
+// 10. OPTIONAL GITHUB DEFAULT IMAGE
+// ========================================
+
+// Put your original photograph in the same
+// GitHub repository as this file and name it:
+// reference.jpg
+
+const defaultImage = new Image();
+
+defaultImage.onload = function() {
+
+    originalImage = defaultImage;
+
+    generateASCII();
+};
+
+defaultImage.onerror = function() {
+
+    status.textContent =
+        "Ready. Upload your original photograph to generate the artwork.";
+};
+
+defaultImage.src = "reference.jpg";
+
+</script>
+
+</body>
+</html>
